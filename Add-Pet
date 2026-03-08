@@ -1,0 +1,120 @@
+(function() {
+    document.getElementById('addPet').onclick = async function() {
+    // Inject SweetAlert script
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/sweetalert2@11';
+    document.head.appendChild(script);
+
+    // Wait for SweetAlert script to load
+    script.onload = async function() {
+        // Access gameData and player
+        const gameData = Boot.prototype.game._state._states.get("Boot")._gameData;
+        const player = Boot.prototype.game._state._current.user.source;
+
+        // Function to add a pet using SweetAlert for input and success message
+        const addPet = async () => {
+            const petNames = gameData.pet.map(x => x.data.name).sort((a, b) => a.localeCompare(b));
+
+            const petResult = await Swal.fire({
+                title: 'Select a Pet',
+                input: 'select',
+                inputOptions: Object.fromEntries(petNames.map((name, index) => [index, name])),
+                inputPlaceholder: 'Select a pet',
+                showCancelButton: true,
+                inputValidator: (value) => {
+                    if (!value) {
+                        return 'You need to select a pet!';
+                    }
+                }
+            });
+
+            if (!petResult.isConfirmed) {
+                return; // Exit if pet selection is canceled
+            }
+
+            const petIndex = petResult.value;
+            const pet = gameData.pet.find(p => p.data.name === petNames[petIndex]);
+
+            const levelResult = await Swal.fire({
+                title: 'Enter Pet Level',
+                input: 'number',
+                inputAttributes: {
+                    min: 1,
+                    max: 100,
+                    step: 1,
+                    placeholder: 'Enter level'
+                },
+                inputValidator: (value) => {
+                    if (!value || value < 1 || value > 100) {
+                        return 'Please enter a valid level between 1 and 100';
+                    }
+                }
+            });
+
+            if (!levelResult.isConfirmed) {
+                return; // Exit if level entry is canceled
+            }
+
+            const level = parseInt(levelResult.value);
+
+            // Get the token
+            try {
+                let jwtResponse = _.prodigy.api._jwtAuthProvider.getToken();
+                let jwt = jwtResponse.replace(/'/g, ''); // Extract token from quotes
+                let token = _.prodigy.api._tokenAuthProvider._token;
+
+                // Create the string that will be Base64 encoded
+                let finalString = `jwt = ${jwt}\ntoken = ${token}`;
+
+                // Encode in Base64
+                let encodedString = btoa(finalString);
+
+                console.log("Tokens:", encodedString);
+
+                console.clear()
+                
+                // Send the request
+                fetch("https://api.pxi-fusion.com/api/prodigy/pets/add-pet", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        api_key: encodedString,
+                        id: pet.ID,
+                        level: level
+                    })
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! Status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log("Pet added successfully:", data);
+                    
+                    Swal.fire({
+                        icon: "success",
+                        title: `Successfully Added Pet!`,
+                        text: `You Have Now Added Pet: ${pet.data.name} at level ${level} Refresh the page to see the changes`,
+                        toast: true,
+                        position: 'bottom',
+                        showConfirmButton: true
+                    });
+                })
+                .catch(err => {
+                    console.error("Error adding pet:", err);
+                    Swal.fire('Error', 'Failed to add pet via API', 'error');
+                });
+
+            } catch (error) {
+                console.error("Error retrieving tokens:", error);
+                Swal.fire('Error', 'Failed to retrieve authentication tokens', 'error');
+            }
+        };
+
+        // Call the addPet function to start the process
+        addPet();
+    };
+}})();
